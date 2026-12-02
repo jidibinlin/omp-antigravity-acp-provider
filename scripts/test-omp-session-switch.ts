@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
+import { resolveSessionRoute } from "../extension/runtime/routing.ts";
 
 interface CleanupRecord {
   id: string;
@@ -75,7 +76,10 @@ async function command(type: string, fields: object = {}) {
 }
 async function prompt(message: string) {
   const sent = await command("prompt", { message });
-  if (sent.data?.agentInvoked === false) return;
+  if (sent.data?.agentInvoked === false) {
+    assert.ok(message.startsWith("/"), "a regular prompt must reach the agent");
+    return;
+  }
   const result = await until(() => results.get(sent.id), `prompt result: ${message}`);
   assert.equal(result.status, "completed", JSON.stringify(result));
 }
@@ -145,6 +149,7 @@ try {
   assert.match(current(afterTree), /REQ_AFTER_TREE_REWIND/);
   console.log("Actual OMP RPC: /tree rewind rebuilds without discarded branch messages: PASS");
 
+  await fs.mkdir(path.join(state, "cleanup-sessions-0.json.lock"), { recursive: true });
   async function assertFreshSourceTransition(previousRequest: string, request: string): Promise<void> {
     const { sessionFile } = (await command("get_state")).data;
     const before = await trace();
@@ -172,10 +177,10 @@ try {
     assert.doesNotMatch(current(postFresh), new RegExp(previousRequest), "/fresh must not re-execute the preceding request");
 
     const sourceFile = path.resolve(sessionFile);
-    const registryFile = (await fs.readdir(state)).find(file => file.startsWith("cleanup-sessions-") && file.endsWith(".json"));
-    assert.ok(registryFile, "ACP cleanup registry must exist");
     let postRecord: CleanupRecord | undefined, prevRecord: CleanupRecord | undefined;
     await poll(async () => {
+      const registryFile = (await fs.readdir(state)).find(file => file.startsWith("cleanup-sessions-") && file.endsWith(".json"));
+      if (!registryFile) return;
       const { sessions }: { sessions: CleanupRecord[] } = JSON.parse(await fs.readFile(path.join(state, registryFile), "utf8"));
       postRecord = sessions.find(record => record.id === postFresh.id);
       prevRecord = sessions.find(record => record.id === previousAcp);
@@ -263,8 +268,18 @@ try {
 
   const beforeSide = await trace();
   const mainBeforeSide = prompts(beforeSide).at(-1).id;
+  const mainRoutingId = beforeSide.findLast(entry => entry.kind === "stream")?.sessionId;
+  assert.ok(mainRoutingId, "the preceding main turn must identify its provider route");
   await prompt("/fixture-one-shot");
   const sideLog = (await trace()).slice(beforeSide.length);
+  const sideStreams = sideLog.filter(entry => entry.kind === "stream");
+  assert.equal(sideStreams.length, 2);
+  for (const stream of sideStreams) {
+    const route = resolveSessionRoute(stream.sessionId, stream.parentSessionId);
+    assert.equal(route.kind, "shadow", "an ephemeral turn must not acquire a detached main runtime");
+    assert.equal(route.parentRoutingId, mainRoutingId);
+  }
+  assert.notEqual(sideStreams[0].sessionId, sideStreams[1].sessionId);
   const sidePrompts = prompts(sideLog);
   assert.equal(sidePrompts.length, 2, "two side questions reach ACP");
   const shadowAcp = sidePrompts[0].id;
@@ -274,10 +289,13 @@ try {
   assert.deepEqual(sideLog.filter(e => e.kind === "one-shot-complete").map(entry => entry.text),
     ["First offline side reply.", "Second offline side reply."], "both ephemeral turns return their own ACP reply");
   assert.match(current(sidePrompts[0]), /REQ_ONE_SHOT_RELEASE/);
+  assert.match(JSON.stringify(sidePrompts[0].prompt), /REQ_AFTER_PERMISSION_CHANGE/,
+    "the first side question inherits the main conversation");
   assert.match(current(sidePrompts[1]), /REQ_ONE_SHOT_SECOND/);
   assert.doesNotMatch(JSON.stringify(sidePrompts[1].prompt), /REQ_ONE_SHOT_RELEASE|REQ_AFTER_PERMISSION_CHANGE/,
     "the second question sends only the new question, not the main history or the first question");
-  const saved: { acpSessionId: string }[] = JSON.parse(await fs.readFile(sessionStoreFile, "utf8"));
+  const saved: { piSessionId: string; acpSessionId: string }[] = JSON.parse(await fs.readFile(sessionStoreFile, "utf8"));
+  for (const stream of sideStreams) assert.ok(!saved.some(record => record.piSessionId === stream.sessionId));
   assert.ok(!saved.some(record => record.acpSessionId === shadowAcp), "a side turn never owns a saved mapping");
   assert.ok(saved.some(record => record.acpSessionId === mainBeforeSide), "One-shot cleanup must preserve the main conversation");
   await fs.access(path.join(temporary, "gemini/antigravity-acp/conversations", shadowAcp + ".db"));
