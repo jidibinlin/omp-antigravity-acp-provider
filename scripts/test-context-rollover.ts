@@ -57,6 +57,9 @@ const env = {
   PI_CODING_AGENT_DIR: path.join(temporary, "agent"),
   GEMINI_HOME: path.join(temporary, "gemini"),
   XDG_STATE_HOME: stateHome,
+  // Exercise the intent-bearing tool schemas even when RPC defaults to no tracing.
+  PI_INTENT_TRACING: "1",
+  PI_NO_INTENT: "0",
   AGY_ACP_BIN: process.execPath,
   OMP_ACP_SESSION_TEST_STATE: state,
   OMP_ACP_SESSION_TEST_BILLING_USAGE: "1",

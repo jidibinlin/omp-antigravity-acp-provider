@@ -1,5 +1,5 @@
 name: Setup toolchain
-description: Install the pinned Node.js, Bun, npm, and OMP versions.
+description: Install the pinned Node.js, Bun and npm versions and the current OMP release.
 
 inputs:
   node-version:
@@ -17,9 +17,7 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
         cache: npm
-        cache-dependency-path: |
-          package-lock.json
-          .github/omp-tools/package-lock.json
+        cache-dependency-path: package-lock.json
 
     - name: Set up Bun
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -30,11 +28,12 @@ runs:
       id: npm
       uses: ./.github/actions/setup-npm
 
-    - name: Install CI tools
+    - name: Install current OMP release
       shell: bash
       run: |
-        npm ci --prefix "$GITHUB_WORKSPACE/.github/omp-tools" --no-audit --no-fund
-        omp_bin="$GITHUB_WORKSPACE/.github/omp-tools/node_modules/.bin"
+        omp_prefix="$RUNNER_TEMP/omp-tools"
+        npm install --prefix "$omp_prefix" --no-save --package-lock=false --no-audit --no-fund @oh-my-pi/pi-coding-agent@latest
+        omp_bin="$omp_prefix/node_modules/.bin"
         if [ "$RUNNER_OS" = "Windows" ]; then
           global_bin=$(npm prefix -g)
         else
@@ -45,9 +44,8 @@ runs:
     - name: Verify tool versions
       shell: bash
       run: |
-        expected_omp=$(node -p 'require("./.github/omp-tools/package.json").dependencies["@oh-my-pi/pi-coding-agent"]')
-        printf '%s\n' "node $(node --version)" "npm $(npm --version)" "bun $(bun --version)" "$(omp --version)"
+        printf '%s\n' "node $(node --version)" "npm $(npm --version)" "bun $(bun --version)"
+        omp --version
         test "$(node --version)" = "v${{ inputs.node-version }}"
         test "$(npm --version)" = "${{ steps.npm.outputs.version }}"
         test "$(bun --version)" = "${{ inputs.bun-version }}"
-        test "$(omp --version)" = "omp/$expected_omp"

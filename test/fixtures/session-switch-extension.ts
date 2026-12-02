@@ -118,8 +118,11 @@ export default async function(pi: any) {
                   .map(block => block.text.slice(0, 4000)) });
             }
           }
+          const text = currentText === "REQ_ONE_SHOT_RELEASE" ? "First offline side reply."
+            : currentText === "REQ_ONE_SHOT_SECOND" ? "Second offline side reply."
+            : "Completed offline fixture request.";
           await options.handlers.onUpdate({ sessionId: c.id, update: { sessionUpdate: "agent_message_chunk",
-            content: { type: "text", text: "Completed offline fixture request." } } });
+            content: { type: "text", text } } });
           return {
             stopReason: "end_turn",
             ...(process.env.OMP_ACP_SESSION_TEST_BILLING_USAGE === "1"

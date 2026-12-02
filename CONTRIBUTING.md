@@ -6,8 +6,9 @@ Install these prerequisites.
 
 - Node.js 22.19.0 or newer. CI uses Node.js 22.19.0 and npm 11.21.2.
 - Bun 1.4.4.
-- OMP 18.20.0 available as `omp` on `PATH`. The package is `@oh-my-pi/pi-coding-agent`.
-The pinned Node and Bun versions live in `.github/actions/setup-toolchain/action.yml`. The npm pin lives in `.github/actions/setup-npm/action.yml`. The OMP pin and its lockfile live in `.github/omp-tools/`.
+- OMP available as `omp` on `PATH`. Local checks use that installation. CI installs `@oh-my-pi/pi-coding-agent@latest` into a temporary directory on each run and logs the resolved version. To reproduce a particular CI run, use the OMP version from its log.
+
+The Node and Bun pins live in `.github/actions/setup-toolchain/action.yml`; the npm pin lives in `.github/actions/setup-npm/action.yml`.
 
 Install exact dependencies and run the default verification suite.
 
@@ -28,7 +29,7 @@ Use a conventional PR title with a lowercase prefix, a colon, and an imperative 
 
 Preserve the official Antigravity ACP protocol and existing upstream behavior. Keep upstream code unchanged and put compatibility changes in this adapter. Do not commit generated bundles, downloaded runtimes, credentials, or session data.
 
-PR CI has read-only repository access and no Google secrets. The job downloads tools and dependencies without contacting model services. Do not add live inference, credentialed sessions, or `test:marketplace` to PR validation. GitHub Actions, npm, and OMP CI tool dependency updates are handled weekly by Dependabot.
+PR CI has read-only repository access and no Google secrets. The job downloads tools and dependencies without contacting model services. Do not add live inference, credentialed sessions, or `test:marketplace` to PR validation. Dependabot checks GitHub Actions and project npm dependencies weekly.
 
 ## Branch protection
 
